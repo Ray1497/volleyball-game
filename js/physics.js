@@ -1,12 +1,35 @@
-function updateLandingIndicator() {
-  if (ballState !== 'live' || ballPos.y <= BALL_R + 0.05) { landingRing.visible = false; return; }
+// 計算球的預測落點
+function predictLandingPoint() {
+  if (ballState !== 'live' || ballPos.y <= BALL_R + 0.05) return null;
   const a = 0.5 * GRAVITY, b = ballVel.y, c = ballPos.y - BALL_R;
   const disc = b * b - 4 * a * c;
-  if (disc < 0) { landingRing.visible = false; return; }
+  if (disc < 0) return null;
   const t = (-b - Math.sqrt(disc)) / (2 * a);
-  if (t <= 0 || t > 5) { landingRing.visible = false; return; }
-  landingRing.position.set(ballPos.x + ballVel.x * t + 0.5 * ballCurve * t * t, 0.03, ballPos.z + ballVel.z * t);
+  if (t <= 0 || t > 5) return null;
+  return {
+    x: ballPos.x + ballVel.x * t + 0.5 * ballCurve * t * t,
+    z: ballPos.z + ballVel.z * t,
+    t
+  };
+}
+
+function updateLandingIndicator() {
+  const pred = predictLandingPoint();
+  if (!pred) {
+    landingRing.visible = false;
+    landingBeam.visible = false;
+    return;
+  }
+  landingRing.position.set(pred.x, 0.03, pred.z);
   landingRing.visible = true;
+
+  // 我方舉球或高球時顯示垂直光柱
+  const showBeam = ballVel.y > 0.5 && ballPos.y > 1.8 && Math.abs(pred.z) < 4.5;
+  landingBeam.visible = showBeam;
+  if (showBeam) {
+    landingBeam.position.set(pred.x, 2.4, pred.z);
+    landingBeam.material.color.setHex(comboCount >= 2 ? 0xfacc15 : 0x38bdf8);
+  }
 }
 
 function addEnergy(amount) {
@@ -18,65 +41,119 @@ function addEnergy(amount) {
   document.getElementById('ultSlotA').classList.toggle('ready', ready);
 }
 
-// 拋物線反推：保證飛越 2.43m 球網並落在對手半場內
+// 發球：支援跳發（空中按 F，更快更急）與飄球（原地按 F，左右晃動）
 function serveBall(p, isPerfectGreen = false) {
   ballState = 'live';
   lastTouchTeam = p.team;
+  comboTeam = p.team;
+  comboCount = 0;
   p.swingTimer = 0.32;
+
+  const isJumpServe = p.mesh.position.y > 0.25;
   const dir = p.team === 'blue' ? -1 : 1;
   const startX = p.mesh.position.x;
-  const startY = Math.max(2.2, p.mesh.position.y + 2.1);
+  const startY = Math.max(2.2, p.mesh.position.y + 2.05);
   const startZ = p.mesh.position.z;
   ballPos.set(startX, startY, startZ);
 
-  const targetX = (Math.random() - 0.5) * 4.5;
-  const targetZ = dir * (isPerfectGreen ? 6.4 : 4.8);
-  const flightT = isPerfectGreen ? 1.15 : 1.5;
+  const targetX = (Math.random() - 0.5) * 4.8;
+  const targetZ = dir * (isPerfectGreen ? 6.6 : 5.0);
+  const flightT = isJumpServe ? (isPerfectGreen ? 0.95 : 1.18) : (isPerfectGreen ? 1.25 : 1.5);
 
   const vz = (targetZ - startZ) / flightT;
   const vy = (BALL_R - startY - 0.5 * GRAVITY * flightT * flightT) / flightT;
   const vx = (targetX - startX) / flightT;
 
   ballVel.set(vx, vy, vz);
-  ballCurve = (p.isHuman && isPerfectGreen) ? curStyle.curve * 0.4 : 0;
+  floatServeTimer = (!isJumpServe) ? 1.3 : 0; // 飄球空中晃動
+  ballCurve = (p.isHuman && isPerfectGreen) ? curStyle.curve * 0.45 : 0;
 
-  if (isPerfectGreen) {
-    trailColor = 0x4ade80; ultTrailTimer = 0.9;
-    hitstopTimer = 0.05; shakeTime = 0.2; shakeAmp = 0.16;
-    playBeep(780, 220, 0.22, 'sawtooth', 0.24);
-    document.getElementById('phaseBanner').textContent = '💚 PERFECT GREEN 發球！';
-    if (p.isHuman) addEnergy(28);
+  const banner = document.getElementById('phaseBanner');
+  if (isJumpServe && isPerfectGreen) {
+    trailColor = 0x4ade80; ultTrailTimer = 1.0;
+    hitstopTimer = 0.055; shakeTime = 0.24; shakeAmp = 0.18;
+    playBeep(820, 200, 0.24, 'sawtooth', 0.25);
+    banner.textContent = '💥 PERFECT JUMP SERVE 暴扣跳發！';
+    if (p.isHuman) addEnergy(32);
+  } else if (isJumpServe) {
+    playBeep(560, 200, 0.16, 'triangle', 0.2);
+    banner.textContent = 'JUMP SERVE 跳發！';
+  } else if (isPerfectGreen) {
+    trailColor = 0x38bdf8; ultTrailTimer = 0.85;
+    playBeep(680, 280, 0.18, 'sine', 0.2);
+    banner.textContent = '🌀 FLOAT SERVE 完美飄球！';
+    if (p.isHuman) addEnergy(24);
   } else {
     playBeep(400, 180, 0.14, 'triangle', 0.18);
-    document.getElementById('phaseBanner').textContent = '發球開戰';
+    banner.textContent = '發球開戰';
   }
   document.getElementById('serveMeterWrap').style.display = 'none';
 }
 
 function tryHitBall(p, action, isDive = false) {
   if (p.actionCd > 0) return;
-  p.actionCd = 0.3;
+  p.actionCd = 0.28;
   p.swingTimer = 0.28;
   const dir = p.team === 'blue' ? -1 : 1;
+  const banner = document.getElementById('phaseBanner');
+
+  // 三段式連擊 Combo 計算
+  if (comboTeam !== p.team) {
+    comboTeam = p.team;
+    comboCount = 1;
+  } else {
+    comboCount = Math.min(3, comboCount + 1);
+  }
   lastTouchTeam = p.team;
 
   if (action === 'set') {
-    ballVel.set(p.mesh.position.x * -0.15, 6.8, dir * 2.0);
-    ballCurve = 0; playBeep(520, 680, 0.1, 'sine', 0.14); if (p.isHuman) addEnergy(20);
+    // 舉球精準送給我方主攻手網前
+    const attacker = players.find(pl => pl.team === p.team && (pl.role === 'OH' || pl.role === 'OP') && pl !== p) || p;
+    const tx = attacker.isHuman ? attacker.mesh.position.x : (Math.random() < 0.5 ? -2.6 : 2.6);
+    const tz = p.team === 'blue' ? 1.8 : -1.8;
+    const flightT = 1.05;
+    const vx = (tx - ballPos.x) / flightT;
+    const vz = (tz - ballPos.z) / flightT;
+    const vy = (3.3 - ballPos.y - 0.5 * GRAVITY * flightT * flightT) / flightT;
+    ballVel.set(vx, vy, vz);
+    ballCurve = 0; floatServeTimer = 0;
+    playBeep(520, 720, 0.1, 'sine', 0.14);
+    if (p.isHuman) addEnergy(20);
+    banner.textContent = `⬆️ SET 舉球！COMBO x${comboCount}`;
   } else if (action === 'receive') {
-    ballVel.set(-p.mesh.position.x * 0.25, isDive ? 7.2 : 6.6, dir * (isDive ? 2.6 : 2.2));
-    ballCurve = 0; playBeep(300, 180, 0.12, 'triangle', 0.16); if (p.isHuman) addEnergy(isDive ? 30 : 18);
+    // 接球穩穩送到網前舉球員位置
+    const setterX = p.team === 'blue' ? 1.2 : -1.2;
+    const setterZ = p.team === 'blue' ? 2.4 : -2.4;
+    const flightT = isDive ? 1.15 : 1.05;
+    const vx = (setterX - ballPos.x) / flightT;
+    const vz = (setterZ - ballPos.z) / flightT;
+    const vy = (2.8 - ballPos.y - 0.5 * GRAVITY * flightT * flightT) / flightT;
+    ballVel.set(vx, vy, vz);
+    ballCurve = 0; floatServeTimer = 0;
+    playBeep(300, 180, 0.12, 'triangle', 0.16);
+    if (p.isHuman) addEnergy(isDive ? 32 : 18);
+    banner.textContent = isDive ? `🦅 飛撲救球！COMBO x${comboCount}` : `BUMP 接球！COMBO x${comboCount}`;
   } else if (action === 'block') {
-    const mult = (p.isHuman && curStyle.id === 'iron') ? 1.3 : 1.0;
-    ballVel.set((Math.random() - 0.5) * 2.2, -1.2, dir * 5.2 * mult);
-    ballCurve = 0; hitstopTimer = 0.045; shakeTime = 0.16; shakeAmp = 0.14;
-    playBeep(240, 110, 0.16, 'square', 0.22); if (p.isHuman) addEnergy(28);
+    const mult = (p.isHuman && curStyle.id === 'iron') ? 1.35 : 1.08;
+    ballVel.set((Math.random() - 0.5) * 2.4, -1.6, dir * 6.2 * mult);
+    ballCurve = 0; floatServeTimer = 0;
+    hitstopTimer = 0.045; shakeTime = 0.18; shakeAmp = 0.15;
+    playBeep(240, 110, 0.16, 'square', 0.22);
+    if (p.isHuman) addEnergy(30);
+    banner.textContent = '🛡️ SHUTDOWN BLOCK 完美攔網！';
   } else if (action === 'spike') {
-    const isPerfect = timingActive && timingPos >= 0.64 && timingPos <= 0.86;
-    timingActive = false;
-    document.getElementById('timingBarWrap').style.display = 'none';
-    const aimX = (keys['KeyA'] || mobMoveX < -0.2) ? -3.6 : ((keys['KeyD'] || mobMoveX > 0.2) ? 3.6 : (Math.random() - 0.5) * 2.0);
+    const isPerfect = p.isHuman ? (timingActive && timingPos >= 0.64 && timingPos <= 0.86) : (Math.random() < 0.45);
+    if (p.isHuman) {
+      timingActive = false;
+      document.getElementById('timingBarWrap').style.display = 'none';
+    }
+
+    const comboMult = comboCount >= 3 ? 1.35 : 1.0; // 三段式連擊 +35%
+    const aimX = p.isHuman
+      ? ((keys['KeyA'] || mobMoveX < -0.2) ? -3.6 : ((keys['KeyD'] || mobMoveX > 0.2) ? 3.6 : (Math.random() - 0.5) * 2.2))
+      : ((Math.random() < 0.5 ? -1 : 1) * (1.8 + Math.random() * 1.9));
     ballCurve = p.isHuman ? curStyle.curve : 0;
+    floatServeTimer = 0;
 
     if (p.isHuman && isPerfect && (energy >= 100 || rageTimer > 0)) {
       if (energy >= 100) { energy = 0; addEnergy(0); }
@@ -84,25 +161,122 @@ function tryHitBall(p, action, isDive = false) {
       hitstopTimer = 0.075; shakeTime = 0.35; shakeAmp = 0.26;
       trailColor = curStyle.color;
       const b = document.getElementById('ultBanner');
-      b.textContent = `⚡ ${curStyle.name} ⚡`;
+      b.textContent = `⚡ ${curStyle.name} ${comboCount >= 3 ? 'COMBO x3' : ''} ⚡`;
       b.classList.add('show');
       playEpicSpikeSfx();
-      ballVel.set(aimX, -5.2, dir * 18.0 * curStyle.spikeMult);
+      ballVel.set(aimX, -5.2, dir * 17.5 * curStyle.spikeMult * comboMult);
       if (peer && typeof sendNet === 'function') sendNet({ type: 'ult', team: p.team });
     } else if (isPerfect) {
-      hitstopTimer = 0.05; shakeTime = 0.2; shakeAmp = 0.16; ultTrailTimer = 0.7;
-      trailColor = 0xfef08a;
-      ballVel.set(aimX, -3.5, dir * 13.0 * (p.isHuman ? curStyle.spikeMult : 1));
-      playBeep(760, 200, 0.2, 'sawtooth', 0.24); if (p.isHuman) addEnergy(32);
+      hitstopTimer = 0.05; shakeTime = 0.2; shakeAmp = 0.16; ultTrailTimer = 0.75;
+      trailColor = comboCount >= 3 ? 0xf97316 : 0xfef08a;
+      ballVel.set(aimX, -3.4, dir * 13.0 * (p.isHuman ? curStyle.spikeMult : 1.05) * comboMult);
+      playBeep(760, 200, 0.2, 'sawtooth', 0.24);
+      if (p.isHuman) addEnergy(comboCount >= 3 ? 42 : 30);
+      banner.textContent = comboCount >= 3 ? '🔥 COMBO x3 完美扣殺！' : '⚡ PERFECT SPIKE！';
     } else {
-      ballVel.set(aimX * 0.5, -1.6, dir * 9.5);
-      playBeep(480, 200, 0.14, 'triangle', 0.18); if (p.isHuman) addEnergy(14);
+      ballVel.set(aimX * 0.6, -1.8, dir * 9.8 * comboMult);
+      playBeep(480, 200, 0.14, 'triangle', 0.18);
+      if (p.isHuman) addEnergy(15);
     }
+    comboCount = 0;
   }
 }
 
+// ========= 超強化 AI 分工跑位與決策 =========
+function updateSmartAI(dt) {
+  const pred = predictLandingPoint();
+
+  ['blue', 'red'].forEach(team => {
+    const teamAIs = players.filter(p => p.team === team && p.isAI);
+    if (teamAIs.length === 0) return;
+
+    const ballOnSide = (team === 'blue' && ballPos.z > -0.2) || (team === 'red' && ballPos.z < 0.2);
+    const sameTeamLastTouch = lastTouchTeam === team;
+
+    // 選出唯一要去接/舉/扣球的 AI（避免全部擠在一起！）
+    let chaser = null;
+    if (ballOnSide && ballState === 'live') {
+      if (sameTeamLastTouch && comboCount === 1) {
+        // 第 2 拍：優先找舉球員 (S) 去舉球
+        chaser = teamAIs.find(p => p.role === 'S');
+      } else if (sameTeamLastTouch && comboCount >= 2) {
+        // 第 3 拍：找離落點最近的前排攻擊手 (OH / OP / MB) 起跳扣球
+        const attackers = teamAIs.filter(p => p.role !== 'L' && p.role !== 'S');
+        if (attackers.length > 0 && pred) {
+          chaser = attackers.reduce((a, b) =>
+            Math.hypot(a.mesh.position.x - pred.x, a.mesh.position.z - pred.z) <
+            Math.hypot(b.mesh.position.x - pred.x, b.mesh.position.z - pred.z) ? a : b
+          );
+        }
+      } else {
+        // 第 1 拍（接對手球）：優先找自由球員 (L) 或離落點最近的 AI
+        const targetX = pred ? pred.x : ballPos.x;
+        const targetZ = pred ? pred.z : ballPos.z;
+        chaser = teamAIs.reduce((a, b) => {
+          const da = Math.hypot(a.mesh.position.x - targetX, a.mesh.position.z - targetZ) - (a.role === 'L' ? 1.2 : 0);
+          const db = Math.hypot(b.mesh.position.x - targetX, b.mesh.position.z - targetZ) - (b.role === 'L' ? 1.2 : 0);
+          return da < db ? a : b;
+        });
+      }
+    }
+
+    // 對手準備扣球時，我方 MB / OP 前排去網前跳起攔網
+    const enemyAttacking = !ballOnSide && ballVel.y > -1.0 && Math.abs(ballPos.z) < 3.6 && ballPos.y > 2.2;
+    const blocker = enemyAttacking ? teamAIs.find(p => p.role === 'MB') : null;
+
+    teamAIs.forEach(p => {
+      let tx = p.homeX, tz = p.homeZ, moveSpeed = 3.8;
+      if (p === chaser && pred) {
+        tx = pred.x;
+        tz = pred.z;
+        moveSpeed = p.role === 'L' ? 6.0 : 5.4;
+      } else if (p === blocker) {
+        tx = THREE.MathUtils.clamp(ballPos.x, -3.2, 3.2);
+        tz = team === 'blue' ? 0.75 : -0.75;
+        moveSpeed = 5.2;
+      }
+
+      const dx = tx - p.mesh.position.x;
+      const dz = tz - p.mesh.position.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist > 0.2) {
+        const step = Math.min(dist, moveSpeed * dt);
+        p.mesh.position.x += (dx / dist) * step;
+        p.mesh.position.z += (dz / dist) * step;
+      }
+      // 限制在自己半場
+      p.mesh.position.x = THREE.MathUtils.clamp(p.mesh.position.x, -COURT_W / 2 - 1.0, COURT_W / 2 + 1.0);
+      if (team === 'blue') p.mesh.position.z = THREE.MathUtils.clamp(p.mesh.position.z, 0.45, HALF_L + 1.0);
+      else p.mesh.position.z = THREE.MathUtils.clamp(p.mesh.position.z, -HALF_L - 1.0, -0.45);
+
+      // 起跳攔網
+      if (p === blocker && Math.abs(ballPos.x - p.mesh.position.x) < 1.3 && Math.abs(ballPos.z) < 2.1 && p.mesh.position.y <= 0.05) {
+        p.vy = 6.2;
+      }
+
+      // 擊球決策
+      const dBall = p.mesh.position.distanceTo(ballPos);
+      if (ballState === 'live' && dBall < 1.95) {
+        if (p === blocker && p.mesh.position.y > 0.4 && Math.abs(ballPos.z) < 1.2) {
+          tryHitBall(p, 'block');
+        } else if (p === chaser) {
+          if (sameTeamLastTouch && comboCount === 1) {
+            tryHitBall(p, 'set');
+          } else if (sameTeamLastTouch && comboCount >= 2) {
+            if (ballPos.y > 2.0 && p.mesh.position.y <= 0.05 && dBall < 2.6) p.vy = 6.4;
+            if (p.mesh.position.y > 0.35 || ballPos.y < 2.2) tryHitBall(p, 'spike');
+          } else {
+            tryHitBall(p, 'receive', dBall > 1.35 && ballPos.y < 1.2);
+          }
+        }
+      }
+    });
+  });
+}
+
 function resetServe() {
-  ballState = 'serve_ready'; ballCurve = 0; servePos = 0; serveDir = 1;
+  ballState = 'serve_ready'; ballCurve = 0; floatServeTimer = 0; servePos = 0; serveDir = 1;
+  comboCount = 0; comboTeam = null;
   serverPlayer = players.find(p => p.team === serveTeam && p.isHuman)
     || players.find(p => p.team === serveTeam);
   if (serverPlayer) {
@@ -115,9 +289,9 @@ function resetServe() {
   if (serverPlayer && !serverPlayer.isHuman && (isHost || !peer)) {
     setTimeout(() => {
       if (ballState === 'serve_ready' && serverPlayer && !serverPlayer.isHuman) {
-        serveBall(serverPlayer, Math.random() < 0.35);
+        serveBall(serverPlayer, Math.random() < 0.45);
       }
-    }, 1300);
+    }, 1100);
   }
 }
 
