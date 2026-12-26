@@ -23,7 +23,9 @@ let servePos = 0, serveDir = 1;
 
 let peer = null, isHost = false, hostConn = null, myPeerId = '';
 const clientConns = new Map();
-const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
+  || (navigator.maxTouchPoints && navigator.maxTouchPoints > 1)
+  || window.matchMedia('(pointer: coarse)').matches;
 let mobMoveX = 0, mobMoveY = 0;
 const keys = {};
 const players = [];
