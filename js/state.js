@@ -3,13 +3,17 @@ const cleanUser = s => (s || '').trim().toLowerCase().replace(/[^a-z0-9_]/g, '')
 const cloudUser = cleanUser(hubParams.get('user') || localStorage.getItem('hub_user') || '');
 if (cloudUser) localStorage.setItem('hub_user', cloudUser);
 
-let userXp = 200; // 訪客預設 200 XP
+let userXp = 200;
 let curStyle = STYLES[0];
+let isRolling = false; // 抽卡轉輪鎖
 
 let gameMode = 'lobby', practiceType = null, is1v1 = false;
 let myTeam = 'blue', myNick = '玩家';
 let scoreBlue = 0, scoreRed = 0, serveTeam = 'blue';
 let ballState = 'serve_ready', lastTouchTeam = null, serverPlayer = null;
+let comboCount = 0; // 三段式連擊計數 (1接球 -> 2舉球 -> 3扣球)
+let comboTeam = null;
+let floatServeTimer = 0; // 飄球晃動計時
 let energy = 0, rageTimer = 0;
 let isUltActive = false, ultTimer = 0, slowMo = 1.0, ultTrailTimer = 0;
 let hitstopTimer = 0, shakeTime = 0, shakeAmp = 0;
