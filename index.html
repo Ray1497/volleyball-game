@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-  <title>3D 排球 6v6</title>
+  <title>3D Anime 排球 6v6 — Legends Edition</title>
   <link rel="stylesheet" href="style.css" />
   <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
   <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
@@ -15,7 +15,7 @@
   <!-- 主選單 -->
   <div id="lobby">
     <div class="panel">
-      <h1>🏐 3D 排球 6v6</h1>
+      <h1>🏐 3D Anime 排球</h1>
       <div class="row">
         <input id="nickInput" placeholder="輸入暱稱" maxlength="10" />
         <select id="teamSelect">
@@ -24,14 +24,25 @@
         </select>
       </div>
 
-      <div class="section-title">對戰模式（先達 25 分獲勝，未滿 6 人自動補 AI）</div>
+      <!-- 流派選擇 / 抽卡系統 -->
+      <div class="style-box">
+        <div class="style-info">
+          <span>當前流派：</span>
+          <b id="curStyleName" style="color:#facc15;">🔥 王牌主攻 (Ace)</b>
+          <div id="curStyleDesc" class="style-desc">強力大角度切球 · Rage 爆發跳躍力 +20%</div>
+        </div>
+        <button id="btnRollStyle" class="btn-gacha">🎲 抽取流派</button>
+      </div>
+
+      <div class="section-title">對戰模式（25 分制 · 缺人自動補 AI）</div>
       <div class="row">
-        <button id="btnVsAI">單人 6v6 (AI 補滿)</button>
-        <button id="btnHost">建立連線房間</button>
+        <button id="btnVsAI">單人 6v6 (AI)</button>
+        <button id="btnVs1v1" class="btn-alt">1v1 單挑 (AI)</button>
       </div>
       <div class="row">
-        <input id="roomCodeInput" placeholder="輸入 4 位數房號" maxlength="4" />
-        <button id="btnJoin">加入房間</button>
+        <button id="btnHost">建立連線房</button>
+        <input id="roomCodeInput" placeholder="4位數房號" maxlength="4" />
+        <button id="btnJoin">加入</button>
       </div>
 
       <div class="section-title">練習模式（AI 陪練）</div>
@@ -42,8 +53,7 @@
         <button data-practice="spike">練扣球</button>
         <button data-practice="block">練攔網</button>
       </div>
-
-      <div id="lobbyStatus">選擇模式開始！</div>
+      <div id="lobbyStatus">選擇模式開始比賽！</div>
     </div>
   </div>
 
@@ -57,24 +67,39 @@
     </div>
 
     <div id="phaseBanner">準備發球</div>
-    <div id="touchCounter">觸球：0 / 3</div>
+    <div id="statePill">GROUND 地面狀態</div>
 
-    <!-- 扣球最佳時機條 -->
+    <!-- 角色旁直條狀蓄力 / 最佳扣球時機條 -->
     <div id="timingBarWrap" style="display:none;">
       <div id="timingZone"></div>
       <div id="timingCursor"></div>
-      <div id="timingLabel">最佳扣球時機！按 [F] / [左鍵]</div>
+      <div id="timingLabel">SPIKE</div>
     </div>
 
-    <!-- 能量條 -->
-    <div id="energyWrap">
-      <div id="energyLabel">⚡ 必殺能量 <span id="energyVal">0%</span></div>
-      <div id="energyBg"><div id="energyFill"></div></div>
-    </div>
+    <!-- 底部狀態技能欄（依地面/空中動態切換） -->
+    <div id="bottomHud">
+      <div id="energyWrap">
+        <div id="energyLabel">⚡ <span id="hudStyleTag">Ace</span> · <span id="energyVal">0%</span></div>
+        <div id="energyBg"><div id="energyFill"></div></div>
+      </div>
 
-    <!-- 電腦操作提示 -->
-    <div id="controlsHint">
-      [WASD] 移動 ｜ [Space] 起跳/攔網 ｜ [左鍵/F] 擊球/發球/扣球 ｜ [Shift] 撲球 ｜ [E] 舉球
+      <div id="skillBar">
+        <!-- 地面狀態技能 -->
+        <div id="groundSkills" class="skill-group">
+          <div class="skill-slot"><kbd>F / 左鍵</kbd><span>BUMP 接球</span></div>
+          <div class="skill-slot"><kbd>E</kbd><span>SET 舉球</span></div>
+          <div class="skill-slot"><kbd>Shift</kbd><span>DIVE 飛撲</span></div>
+          <div class="skill-slot"><kbd>Space</kbd><span>JUMP 起跳</span></div>
+          <div class="skill-slot skill-ult" id="ultSlotG"><kbd>Q</kbd><span>RAGE 爆發</span></div>
+        </div>
+        <!-- 空中狀態技能 -->
+        <div id="airSkills" class="skill-group" style="display:none;">
+          <div class="skill-slot skill-hot"><kbd>F / 左鍵</kbd><span>SPIKE 扣球</span></div>
+          <div class="skill-slot"><kbd>E</kbd><span>FAKE 假扣</span></div>
+          <div class="skill-slot"><kbd>Space</kbd><span>BLOCK 攔網</span></div>
+          <div class="skill-slot skill-ult" id="ultSlotA"><kbd>Q</kbd><span>STYLE 必殺</span></div>
+        </div>
+      </div>
     </div>
 
     <!-- 手機觸控控制區 -->
@@ -82,8 +107,8 @@
       <div id="joyArea"><div id="joyKnob"></div></div>
       <div id="mobBtns">
         <button id="mobJump" class="m-btn m-blue">跳躍/攔網</button>
-        <button id="mobSet" class="m-btn m-purple">舉球</button>
-        <button id="mobDive" class="m-btn m-orange">撲球</button>
+        <button id="mobSet" class="m-btn m-purple">舉球/假扣</button>
+        <button id="mobDive" class="m-btn m-orange">撲球/爆發</button>
         <button id="mobHit" class="m-btn m-red">擊球/扣球</button>
       </div>
     </div>
@@ -97,7 +122,7 @@
   <!-- 勝利結算 -->
   <div id="winModal" style="display:none;">
     <div class="panel">
-      <h2 id="winTitle">藍隊獲勝！</h2>
+      <h2 id="winTitle">🏆 藍隊獲勝！</h2>
       <p id="winScore">25 : 18</p>
       <p id="syncNote" style="color:#fde047; font-size:13px; margin:8px 0;"></p>
       <button id="btnBackLobby">返回大廳</button>
