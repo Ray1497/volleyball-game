@@ -48,7 +48,6 @@ netMesh.position.set(0, NET_H - 0.5, 0); scene.add(netMesh);
 const netTape = new THREE.Mesh(new THREE.BoxGeometry(COURT_W + 0.9, 0.09, 0.06), new THREE.MeshStandardMaterial({ color: 0xffffff }));
 netTape.position.set(0, NET_H, 0); scene.add(netTape);
 
-// 地板落點提示圈
 const landingRing = new THREE.Mesh(
   new THREE.RingGeometry(0.32, 0.52, 28),
   new THREE.MeshBasicMaterial({ color: 0xfef08a, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
@@ -56,7 +55,6 @@ const landingRing = new THREE.Mesh(
 landingRing.rotation.x = -Math.PI / 2; landingRing.position.y = 0.03; landingRing.visible = false;
 scene.add(landingRing);
 
-// 舉球 / 高球「垂直光柱」（方便對準起跳扣球）
 const landingBeam = new THREE.Mesh(
   new THREE.CylinderGeometry(0.08, 0.42, 4.8, 16, 1, true),
   new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false })
@@ -123,7 +121,6 @@ function createPlayerModel(team, num = 1, isLibero = false) {
   const rightLeg = new THREE.Group(); rightLeg.position.set(0.14, 0.64, 0);
   const rLegM = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.62, 0.17), skinMat); rLegM.position.y = -0.3; rightLeg.add(rLegM); body.add(rightLeg);
 
-  // 腳底稀有度光圈（只有玩家顯示）
   const ringMat = new THREE.MeshBasicMaterial({ color: 0xfef08a, side: THREE.DoubleSide, transparent: true, opacity: 0.9 });
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.48, 0.66, 28), ringMat);
   ring.rotation.x = -Math.PI / 2; ring.position.y = 0.03; ring.visible = false; g.add(ring);
