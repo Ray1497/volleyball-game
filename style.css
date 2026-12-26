@@ -179,15 +179,22 @@ button:active { transform: scale(0.96); }
 }
 #ultBanner.show { opacity: 1; transform: translate(-50%, -50%) scale(1.08); }
 
-/* 手機與觸控裝置：徹底隱藏電腦版鍵盤按鍵提示 */
-body.is-mobile #skillBar {
+/* 手機與平板：只要符合任一條件，強制隱藏電腦版按鍵提示 */
+body.is-mobile #skillBar,
+body.is-mobile #serveSkills,
+body.is-mobile #groundSkills,
+body.is-mobile #airSkills {
   display: none !important;
 }
-body.is-mobile #bottomHud {
-  bottom: 18px;
-}
-@media (max-width: 900px) and (pointer: coarse) {
-  #skillBar {
+
+@media (hover: none), (pointer: coarse), (max-width: 1024px) {
+  #skillBar,
+  #serveSkills,
+  #groundSkills,
+  #airSkills {
     display: none !important;
+  }
+  #bottomHud {
+    bottom: 18px;
   }
 }
