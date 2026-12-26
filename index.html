@@ -3,13 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-  <title>3D Anime 排球 6v6 — Legends Edition</title>
+  <title>3D Anime 排球 6v6</title>
   <link rel="stylesheet" href="style.css" />
   <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
   <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
 </head>
 <body>
-  <!-- 總站雲端帳號徽章 -->
   <div id="hubBadge">☁ 載入帳號中...</div>
 
   <!-- 主選單 -->
@@ -24,14 +23,15 @@
         </select>
       </div>
 
-      <!-- 流派選擇 / 抽卡系統 -->
+      <!-- 抽流派（花費經驗值 XP） -->
       <div class="style-box">
         <div class="style-info">
           <span>當前流派：</span>
           <b id="curStyleName" style="color:#facc15;">🔥 王牌主攻 (Ace)</b>
-          <div id="curStyleDesc" class="style-desc">強力大角度切球 · Rage 爆發跳躍力 +20%</div>
+          <div id="curStyleDesc" class="style-desc">大角度切球 · Rage 跳躍強化</div>
+          <div id="xpBalance" class="xp-balance">可用經驗：載入中...</div>
         </div>
-        <button id="btnRollStyle" class="btn-gacha">🎲 抽取流派</button>
+        <button id="btnRollStyle" class="btn-gacha">🎲 抽流派<br><small>50 XP</small></button>
       </div>
 
       <div class="section-title">對戰模式（25 分制 · 缺人自動補 AI）</div>
@@ -69,22 +69,36 @@
     <div id="phaseBanner">準備發球</div>
     <div id="statePill">GROUND 地面狀態</div>
 
-    <!-- 角色旁直條狀蓄力 / 最佳扣球時機條 -->
+    <!-- 發球專屬計量條（綠色區間最強） -->
+    <div id="serveMeterWrap" style="display:none;">
+      <div id="serveGreenZone"></div>
+      <div id="serveCursor"></div>
+      <div id="serveLabel">SERVE · 綠色最強！</div>
+    </div>
+
+    <!-- 空中扣球直條時機條 -->
     <div id="timingBarWrap" style="display:none;">
       <div id="timingZone"></div>
       <div id="timingCursor"></div>
       <div id="timingLabel">SPIKE</div>
     </div>
 
-    <!-- 底部狀態技能欄（依地面/空中動態切換） -->
+    <!-- 底部狀態技能欄 -->
     <div id="bottomHud">
       <div id="energyWrap">
-        <div id="energyLabel">⚡ <span id="hudStyleTag">Ace</span> · <span id="energyVal">0%</span></div>
+        <div id="energyLabel">⚡ <span id="hudStyleTag">ACE</span> · <span id="energyVal">0%</span></div>
         <div id="energyBg"><div id="energyFill"></div></div>
       </div>
 
       <div id="skillBar">
-        <!-- 地面狀態技能 -->
+        <!-- 發球狀態：只有發球鍵與跳躍鍵可按 -->
+        <div id="serveSkills" class="skill-group" style="display:none;">
+          <div class="skill-slot skill-hot"><kbd>F / 左鍵</kbd><span>SERVE 發球</span></div>
+          <div class="skill-slot"><kbd>Space</kbd><span>JUMP 跳發起跳</span></div>
+          <div class="skill-slot skill-lock"><kbd>E</kbd><span>已鎖定</span></div>
+          <div class="skill-slot skill-lock"><kbd>Shift</kbd><span>已鎖定</span></div>
+        </div>
+        <!-- 地面狀態 -->
         <div id="groundSkills" class="skill-group">
           <div class="skill-slot"><kbd>F / 左鍵</kbd><span>BUMP 接球</span></div>
           <div class="skill-slot"><kbd>E</kbd><span>SET 舉球</span></div>
@@ -92,7 +106,7 @@
           <div class="skill-slot"><kbd>Space</kbd><span>JUMP 起跳</span></div>
           <div class="skill-slot skill-ult" id="ultSlotG"><kbd>Q</kbd><span>RAGE 爆發</span></div>
         </div>
-        <!-- 空中狀態技能 -->
+        <!-- 空中狀態 -->
         <div id="airSkills" class="skill-group" style="display:none;">
           <div class="skill-slot skill-hot"><kbd>F / 左鍵</kbd><span>SPIKE 扣球</span></div>
           <div class="skill-slot"><kbd>E</kbd><span>FAKE 假扣</span></div>
@@ -102,24 +116,22 @@
       </div>
     </div>
 
-    <!-- 手機觸控控制區 -->
+    <!-- 手機觸控 -->
     <div id="mobileControls">
       <div id="joyArea"><div id="joyKnob"></div></div>
       <div id="mobBtns">
         <button id="mobJump" class="m-btn m-blue">跳躍/攔網</button>
         <button id="mobSet" class="m-btn m-purple">舉球/假扣</button>
         <button id="mobDive" class="m-btn m-orange">撲球/爆發</button>
-        <button id="mobHit" class="m-btn m-red">擊球/扣球</button>
+        <button id="mobHit" class="m-btn m-red">發球/扣球</button>
       </div>
     </div>
 
     <button id="btnExit">退出</button>
   </div>
 
-  <!-- 必殺扣球 3D 運鏡字幕 -->
   <div id="ultBanner">⚡ PERFECT SPIKE ⚡</div>
 
-  <!-- 勝利結算 -->
   <div id="winModal" style="display:none;">
     <div class="panel">
       <h2 id="winTitle">🏆 藍隊獲勝！</h2>
