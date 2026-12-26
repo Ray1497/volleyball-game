@@ -130,7 +130,6 @@ let hitstopTimer = 0, shakeTime = 0, shakeAmp = 0;
 let ballCurve = 0, trailColor = 0xfef08a;
 let timingActive = false, timingPos = 0, timingDir = 1;
 let servePos = 0, serveDir = 1;
-let inputLockTimer = 0; // 防按鍵連發
 
 let peer = null, isHost = false, hostConn = null, myPeerId = '';
 const clientConns = new Map();
@@ -341,24 +340,28 @@ function buildTeams() {
 function getMyPlayer() { return players.find(p => p.isHuman && p.peerId === myPeerId) || players.find(p => p.isHuman); }
 function isMyServe() { return ballState === 'serve_ready' && serverPlayer && serverPlayer.isHuman; }
 
-// ========= 按鍵控制（嚴格防止重複觸發 & 狀態分離） =========
+// ========= 按鍵控制（乾淨防重複，不卡死） =========
 const keys = {};
 window.addEventListener('keydown', e => {
-  if (e.repeat) return; // ✅ 徹底阻擋按住鍵盤連續觸發
-  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
-  keys[e.code] = true;
-  if (gameMode === 'lobby' || inputLockTimer > 0) return;
+  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+    e.preventDefault();
+  }
+  keys[e.code] = true; // 移動鍵持續紀錄
+
+  if (e.repeat) return; // 動作鍵阻擋按住連發
+  if (gameMode === 'lobby') return;
 
   if (e.code === 'Space') { doJumpOrBlock(); return; }
   if (e.code === 'KeyF') { doAction('auto'); return; }
-  if (isMyServe()) return; // 發球時鎖定其他按鍵
+  if (isMyServe()) return; // 發球狀態只保留 Space 與 F
   if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') { doDive(); return; }
   if (e.code === 'KeyE') { doSetOrFake(); return; }
   if (e.code === 'KeyQ') { activateRage(); return; }
 });
 window.addEventListener('keyup', e => { keys[e.code] = false; });
+
 renderer.domElement.addEventListener('mousedown', e => {
-  if (gameMode === 'lobby' || e.button !== 0 || isMobile || inputLockTimer > 0) return;
+  if (gameMode === 'lobby' || e.button !== 0 || isMobile) return;
   doAction('auto');
 });
 
@@ -380,14 +383,13 @@ joyArea.addEventListener('touchmove', e => {
 const resetJoy = () => { joyId = null; mobMoveX = 0; mobMoveY = 0; joyKnob.style.transform = 'translate(-50%, -50%)'; };
 joyArea.addEventListener('touchend', resetJoy); joyArea.addEventListener('touchcancel', resetJoy);
 
-document.getElementById('mobJump').addEventListener('touchstart', e => { e.preventDefault(); if (inputLockTimer <= 0) doJumpOrBlock(); });
-document.getElementById('mobSet').addEventListener('touchstart', e => { e.preventDefault(); if (!isMyServe() && inputLockTimer <= 0) doSetOrFake(); });
-document.getElementById('mobDive').addEventListener('touchstart', e => { e.preventDefault(); if (!isMyServe() && inputLockTimer <= 0) { if (energy >= 100) activateRage(); else doDive(); } });
-document.getElementById('mobHit').addEventListener('touchstart', e => { e.preventDefault(); if (inputLockTimer <= 0) doAction('auto'); });
+document.getElementById('mobJump').addEventListener('touchstart', e => { e.preventDefault(); doJumpOrBlock(); });
+document.getElementById('mobSet').addEventListener('touchstart', e => { e.preventDefault(); if (!isMyServe()) doSetOrFake(); });
+document.getElementById('mobDive').addEventListener('touchstart', e => { e.preventDefault(); if (!isMyServe()) { if (energy >= 100) activateRage(); else doDive(); } });
+document.getElementById('mobHit').addEventListener('touchstart', e => { e.preventDefault(); doAction('auto'); });
 
 function doJumpOrBlock() {
   const me = getMyPlayer(); if (!me) return;
-  inputLockTimer = 0.14;
   if (!isMyServe() && me.mesh.position.y > 0.25 && me.mesh.position.distanceTo(ballPos) < 2.2) {
     tryHitBall(me, 'block');
     return;
@@ -400,7 +402,6 @@ function doJumpOrBlock() {
 
 function doSetOrFake() {
   const me = getMyPlayer(); if (!me) return;
-  inputLockTimer = 0.16;
   if (me.mesh.position.y > 0.35) {
     phaseBanner.textContent = '✨ FAKE SPIKE！';
     playBeep(680, 420, 0.1, 'sine', 0.12);
@@ -415,7 +416,6 @@ function doSetOrFake() {
 
 function doDive() {
   const me = getMyPlayer(); if (!me || me.diveTimer > 0) return;
-  inputLockTimer = 0.2;
   me.diveTimer = 0.45;
   me.mesh.position.z += (me.team === 'blue' ? -1 : 1) * 1.1;
   playBeep(150, 90, 0.18, 'triangle', 0.15); tryHitBall(me, 'receive', true);
@@ -423,7 +423,6 @@ function doDive() {
 
 function activateRage() {
   if (energy < 100) return;
-  inputLockTimer = 0.2;
   energy = 0; addEnergy(0);
   rageTimer = 6.0; shakeTime = 0.22; shakeAmp = 0.15;
   phaseBanner.textContent = `🔥 ${curStyle.name} RAGE MODE！`;
@@ -432,7 +431,6 @@ function activateRage() {
 
 function doAction(kind) {
   const me = getMyPlayer(); if (!me) return;
-  inputLockTimer = 0.16;
   if (isMyServe()) {
     const inGreen = servePos >= 0.58 && servePos <= 0.82;
     serveBall(me, inGreen);
@@ -452,7 +450,7 @@ function addEnergy(amount) {
   ultSlotG.classList.toggle('ready', ready); ultSlotA.classList.toggle('ready', ready);
 }
 
-// ✅ 修正後的發球物理：保證飛越球網 (NET_H = 2.43) 並落在對手場內
+// 精準拋物線發球：保證飛越球網並落在對手半場內
 function serveBall(p, isPerfectGreen = false) {
   ballState = 'live'; lastTouchTeam = p.team;
   p.swingTimer = 0.32;
@@ -462,13 +460,10 @@ function serveBall(p, isPerfectGreen = false) {
   const startZ = p.mesh.position.z;
   ballPos.set(startX, startY, startZ);
 
-  // 目標落點在對手場內 (z 介於 4.2 ~ 6.8)
   const targetX = (Math.random() - 0.5) * 4.5;
   const targetZ = dir * (isPerfectGreen ? 6.5 : 5.0);
-  // 飛行總時間（綠色發球更快更低平，普通發球高拋更穩）
   const flightT = isPerfectGreen ? 1.15 : 1.5;
 
-  // 利用拋物線公式反推保證進場的 (vx, vy, vz)
   const vz = (targetZ - startZ) / flightT;
   const vy = (BALL_R - startY - 0.5 * GRAVITY * flightT * flightT) / flightT;
   const vx = (targetX - startX) / flightT;
@@ -688,7 +683,6 @@ function animate(now) {
   requestAnimationFrame(animate);
   const rawDt = Math.min((now - lastTime) / 1000, 0.05); lastTime = now;
 
-  if (inputLockTimer > 0) inputLockTimer -= rawDt;
   if (hitstopTimer > 0) { hitstopTimer -= rawDt; renderer.render(scene, camera); return; }
   const dt = rawDt * slowMo;
   if (rageTimer > 0) rageTimer -= rawDt;
