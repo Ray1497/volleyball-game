@@ -1,6 +1,6 @@
 // ========= Game Hub 總站雲端帳號整合 + 經驗值扣款抽流派 =========
 const FIREBASE_URL = 'https://gun-game-ff6a6-default-rtdb.firebaseio.com';
-const ROLL_COST = 50; // 抽一次流派花費 50 XP
+const ROLL_COST = 50;
 const hubParams = new URLSearchParams(window.location.search);
 const cleanUser = s => (s || '').trim().toLowerCase().replace(/[^a-z0-9_]/g, '');
 const cloudUser = cleanUser(hubParams.get('user') || localStorage.getItem('hub_user') || '');
@@ -12,7 +12,7 @@ const xpBalanceEl = document.getElementById('xpBalance');
 const lobbyStatus = document.getElementById('lobbyStatus');
 if (cloudUser) nickInput.value = cloudUser;
 
-let userXp = 100; // 訪客預設 100 XP 可試抽
+let userXp = 200; // 訪客預設 200 XP 可試抽
 
 async function refreshHubBadge() {
   if (!cloudUser) {
@@ -69,32 +69,44 @@ async function syncVolleyballStats(myPoints, isWin) {
 }
 refreshHubBadge();
 
-// ========= 流派系統（需花 XP 抽） =========
+// ========= 流派系統（稀有度與公開機率加權） =========
 const STYLES = [
-  { id: 'ace', name: '🔥 王牌主攻 (Ace)', desc: '大角度切球 · Rage 跳躍強化', color: 0xfacc15, spikeMult: 1.15, jumpMult: 1.12, curve: 0 },
-  { id: 'curve', name: '🌀 弧線魔術師 (Curve)', desc: '旋轉弧線球 · 難以預測落點', color: 0xc084fc, spikeMult: 1.05, jumpMult: 1.04, curve: 6.2 },
-  { id: 'magpull', name: '🧲 滯空磁吸 (Magpull)', desc: '滯空微調 · 延遲重扣', color: 0xec4899, spikeMult: 1.12, jumpMult: 1.16, curve: 1.8 },
-  { id: 'iron', name: '🛡️ 鐵壁攔網 (Iron Wall)', desc: '反手強力攔網 · 彈回 +35%', color: 0x38bdf8, spikeMult: 1.0, jumpMult: 1.18, curve: 0 },
-  { id: 'timeskip', name: '⚡ 瞬發發球 (Time-Skip)', desc: '強力發球 · 扣球直衝底線', color: 0x4ade80, spikeMult: 1.2, jumpMult: 1.06, curve: -2.4 }
+  { id: 'ace', rarity: 'R', weight: 30, name: '[R] 🔥 王牌主攻 (Ace)', desc: '大角度切球 · Rage 跳躍強化', color: 0xfacc15, spikeMult: 1.15, jumpMult: 1.12, curve: 0 },
+  { id: 'iron', rarity: 'R', weight: 30, name: '[R] 🛡️ 鐵壁攔網 (Iron Wall)', desc: '反手強力攔網 · 彈回 +35%', color: 0x38bdf8, spikeMult: 1.0, jumpMult: 1.18, curve: 0 },
+  { id: 'curve', rarity: 'SR', weight: 15, name: '[SR] 🌀 弧線魔術師 (Curve)', desc: '旋轉弧線球 · 難以預測落點', color: 0xc084fc, spikeMult: 1.08, jumpMult: 1.06, curve: 5.5 },
+  { id: 'magpull', rarity: 'SR', weight: 15, name: '[SR] 🧲 滯空磁吸 (Magpull)', desc: '滯空微調 · 延遲重扣', color: 0xec4899, spikeMult: 1.14, jumpMult: 1.18, curve: 1.8 },
+  { id: 'timeskip', rarity: 'SSR', weight: 10, name: '[SSR] ⚡ 瞬發發球 (Time-Skip)', desc: 'SSR 傳說 · 超強發球與扣球直衝底線', color: 0x4ade80, spikeMult: 1.25, jumpMult: 1.12, curve: -2.2 }
 ];
+const TOTAL_WEIGHT = STYLES.reduce((s, x) => s + x.weight, 0);
+function rollWeightedStyle() {
+  let r = Math.random() * TOTAL_WEIGHT;
+  for (const s of STYLES) {
+    if (r < s.weight) return s;
+    r -= s.weight;
+  }
+  return STYLES[0];
+}
+
 let curStyle = STYLES[0];
 function updateStyleUI() {
-  document.getElementById('curStyleName').textContent = curStyle.name;
+  const nameEl = document.getElementById('curStyleName');
+  nameEl.textContent = curStyle.name;
+  nameEl.style.color = curStyle.rarity === 'SSR' ? '#4ade80' : (curStyle.rarity === 'SR' ? '#c084fc' : '#facc15');
   document.getElementById('curStyleDesc').textContent = curStyle.desc;
-  document.getElementById('hudStyleTag').textContent = curStyle.id.toUpperCase();
+  document.getElementById('hudStyleTag').textContent = `${curStyle.rarity} ${curStyle.id.toUpperCase()}`;
 }
 document.getElementById('btnRollStyle').addEventListener('click', async () => {
   if (!(await spendXpForRoll(ROLL_COST))) return;
-  curStyle = STYLES[Math.floor(Math.random() * STYLES.length)];
+  curStyle = rollWeightedStyle();
   updateStyleUI();
-  lobbyStatus.textContent = `🎉 抽到流派：${curStyle.name}（-${ROLL_COST} XP）`;
-  playBeep(520, 880, 0.16, 'triangle', 0.16);
+  lobbyStatus.textContent = `🎉 抽到 ${curStyle.name}（機率 ${curStyle.weight}%｜-${ROLL_COST} XP）`;
+  playBeep(curStyle.rarity === 'SSR' ? 780 : 520, 960, 0.18, 'triangle', 0.18);
 });
 updateStyleUI();
 
-// ========= 常數（放慢節奏讓每球有充分反應時間） =========
+// ========= 常數 =========
 const COURT_W = 9, COURT_L = 18, HALF_L = 9, NET_H = 2.43, BALL_R = 0.21;
-const GRAVITY = -11.2; // 調降重力，球速更舒適
+const GRAVITY = -11.2;
 const WIN_SCORE = 25, ROOM_PREFIX = 'vb6v6_';
 
 const BLUE_SLOTS = [
@@ -118,6 +130,7 @@ let hitstopTimer = 0, shakeTime = 0, shakeAmp = 0;
 let ballCurve = 0, trailColor = 0xfef08a;
 let timingActive = false, timingPos = 0, timingDir = 1;
 let servePos = 0, serveDir = 1;
+let inputLockTimer = 0; // 防按鍵連發
 
 let peer = null, isHost = false, hostConn = null, myPeerId = '';
 const clientConns = new Map();
@@ -166,7 +179,7 @@ function playEpicSpikeSfx() {
   });
 }
 
-// ========= Three.js 室內體育館 =========
+// ========= Three.js 場景 =========
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xdbeafe);
 scene.fog = new THREE.Fog(0xdbeafe, 26, 70);
@@ -234,7 +247,6 @@ function updateLandingIndicator() {
   landingRing.visible = true;
 }
 
-// 排球 + 尾跡
 function makeBallTexture() {
   const c = document.createElement('canvas'); c.width = 256; c.height = 128;
   const ctx = c.getContext('2d');
@@ -267,10 +279,9 @@ function makeJerseyTexture(bgHex, num) {
   return new THREE.CanvasTexture(c);
 }
 
-// 精細關節動畫用人物建模
 function createPlayerModel(team, num = 1, isLibero = false) {
   const g = new THREE.Group();
-  const body = new THREE.Group(); // 用於呼吸、後仰蓄力、扣球下壓
+  const body = new THREE.Group();
   g.add(body);
 
   const bgHex = isLibero ? '#eab308' : (team === 'blue' ? '#0284c7' : '#e11d48');
@@ -330,21 +341,24 @@ function buildTeams() {
 function getMyPlayer() { return players.find(p => p.isHuman && p.peerId === myPeerId) || players.find(p => p.isHuman); }
 function isMyServe() { return ballState === 'serve_ready' && serverPlayer && serverPlayer.isHuman; }
 
-// ========= 輸入控制（發球狀態鎖定只剩發球與跳躍） =========
+// ========= 按鍵控制（嚴格防止重複觸發 & 狀態分離） =========
 const keys = {};
 window.addEventListener('keydown', e => {
+  if (e.repeat) return; // ✅ 徹底阻擋按住鍵盤連續觸發
+  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   keys[e.code] = true;
-  if (gameMode === 'lobby') return;
-  if (e.code === 'Space') doJumpOrBlock();
-  if (e.code === 'KeyF') doAction('auto');
+  if (gameMode === 'lobby' || inputLockTimer > 0) return;
+
+  if (e.code === 'Space') { doJumpOrBlock(); return; }
+  if (e.code === 'KeyF') { doAction('auto'); return; }
   if (isMyServe()) return; // 發球時鎖定其他按鍵
-  if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') doDive();
-  if (e.code === 'KeyE') doSetOrFake();
-  if (e.code === 'KeyQ') activateRage();
+  if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') { doDive(); return; }
+  if (e.code === 'KeyE') { doSetOrFake(); return; }
+  if (e.code === 'KeyQ') { activateRage(); return; }
 });
 window.addEventListener('keyup', e => { keys[e.code] = false; });
 renderer.domElement.addEventListener('mousedown', e => {
-  if (gameMode === 'lobby' || e.button !== 0 || isMobile) return;
+  if (gameMode === 'lobby' || e.button !== 0 || isMobile || inputLockTimer > 0) return;
   doAction('auto');
 });
 
@@ -366,13 +380,14 @@ joyArea.addEventListener('touchmove', e => {
 const resetJoy = () => { joyId = null; mobMoveX = 0; mobMoveY = 0; joyKnob.style.transform = 'translate(-50%, -50%)'; };
 joyArea.addEventListener('touchend', resetJoy); joyArea.addEventListener('touchcancel', resetJoy);
 
-document.getElementById('mobJump').addEventListener('touchstart', e => { e.preventDefault(); doJumpOrBlock(); });
-document.getElementById('mobSet').addEventListener('touchstart', e => { e.preventDefault(); if (!isMyServe()) doSetOrFake(); });
-document.getElementById('mobDive').addEventListener('touchstart', e => { e.preventDefault(); if (!isMyServe()) { if (energy >= 100) activateRage(); else doDive(); } });
-document.getElementById('mobHit').addEventListener('touchstart', e => { e.preventDefault(); doAction('auto'); });
+document.getElementById('mobJump').addEventListener('touchstart', e => { e.preventDefault(); if (inputLockTimer <= 0) doJumpOrBlock(); });
+document.getElementById('mobSet').addEventListener('touchstart', e => { e.preventDefault(); if (!isMyServe() && inputLockTimer <= 0) doSetOrFake(); });
+document.getElementById('mobDive').addEventListener('touchstart', e => { e.preventDefault(); if (!isMyServe() && inputLockTimer <= 0) { if (energy >= 100) activateRage(); else doDive(); } });
+document.getElementById('mobHit').addEventListener('touchstart', e => { e.preventDefault(); if (inputLockTimer <= 0) doAction('auto'); });
 
 function doJumpOrBlock() {
   const me = getMyPlayer(); if (!me) return;
+  inputLockTimer = 0.14;
   if (!isMyServe() && me.mesh.position.y > 0.25 && me.mesh.position.distanceTo(ballPos) < 2.2) {
     tryHitBall(me, 'block');
     return;
@@ -385,11 +400,12 @@ function doJumpOrBlock() {
 
 function doSetOrFake() {
   const me = getMyPlayer(); if (!me) return;
+  inputLockTimer = 0.16;
   if (me.mesh.position.y > 0.35) {
     phaseBanner.textContent = '✨ FAKE SPIKE！';
     playBeep(680, 420, 0.1, 'sine', 0.12);
     if (me.mesh.position.distanceTo(ballPos) < 2.4) {
-      ballVel.set((Math.random() - 0.5) * 2.0, 2.0, (me.team === 'blue' ? -1 : 1) * 3.8);
+      ballVel.set((Math.random() - 0.5) * 2.0, 2.2, (me.team === 'blue' ? -1 : 1) * 4.2);
       ballCurve = 0; lastTouchTeam = me.team; addEnergy(18);
     }
     return;
@@ -399,6 +415,7 @@ function doSetOrFake() {
 
 function doDive() {
   const me = getMyPlayer(); if (!me || me.diveTimer > 0) return;
+  inputLockTimer = 0.2;
   me.diveTimer = 0.45;
   me.mesh.position.z += (me.team === 'blue' ? -1 : 1) * 1.1;
   playBeep(150, 90, 0.18, 'triangle', 0.15); tryHitBall(me, 'receive', true);
@@ -406,6 +423,7 @@ function doDive() {
 
 function activateRage() {
   if (energy < 100) return;
+  inputLockTimer = 0.2;
   energy = 0; addEnergy(0);
   rageTimer = 6.0; shakeTime = 0.22; shakeAmp = 0.15;
   phaseBanner.textContent = `🔥 ${curStyle.name} RAGE MODE！`;
@@ -414,6 +432,7 @@ function activateRage() {
 
 function doAction(kind) {
   const me = getMyPlayer(); if (!me) return;
+  inputLockTimer = 0.16;
   if (isMyServe()) {
     const inGreen = servePos >= 0.58 && servePos <= 0.82;
     serveBall(me, inGreen);
@@ -433,23 +452,37 @@ function addEnergy(amount) {
   ultSlotG.classList.toggle('ready', ready); ultSlotA.classList.toggle('ready', ready);
 }
 
+// ✅ 修正後的發球物理：保證飛越球網 (NET_H = 2.43) 並落在對手場內
 function serveBall(p, isPerfectGreen = false) {
   ballState = 'live'; lastTouchTeam = p.team;
   p.swingTimer = 0.32;
   const dir = p.team === 'blue' ? -1 : 1;
-  ballPos.set(p.mesh.position.x, p.mesh.position.y + 2.1, p.mesh.position.z);
+  const startX = p.mesh.position.x;
+  const startY = Math.max(2.15, p.mesh.position.y + 2.1);
+  const startZ = p.mesh.position.z;
+  ballPos.set(startX, startY, startZ);
+
+  // 目標落點在對手場內 (z 介於 4.2 ~ 6.8)
+  const targetX = (Math.random() - 0.5) * 4.5;
+  const targetZ = dir * (isPerfectGreen ? 6.5 : 5.0);
+  // 飛行總時間（綠色發球更快更低平，普通發球高拋更穩）
+  const flightT = isPerfectGreen ? 1.15 : 1.5;
+
+  // 利用拋物線公式反推保證進場的 (vx, vy, vz)
+  const vz = (targetZ - startZ) / flightT;
+  const vy = (BALL_R - startY - 0.5 * GRAVITY * flightT * flightT) / flightT;
+  const vx = (targetX - startX) / flightT;
+
+  ballVel.set(vx, vy, vz);
+  ballCurve = (p.isHuman && isPerfectGreen) ? curStyle.curve * 0.4 : 0;
 
   if (isPerfectGreen) {
-    ballVel.set((Math.random() - 0.5) * 1.8, 3.8, dir * 13.8);
-    ballCurve = p.isHuman ? curStyle.curve * 0.85 : 0;
     trailColor = 0x4ade80; ultTrailTimer = 0.9;
     hitstopTimer = 0.05; shakeTime = 0.2; shakeAmp = 0.16;
     playBeep(780, 220, 0.22, 'sawtooth', 0.24);
     phaseBanner.textContent = '💚 PERFECT GREEN 發球！';
     if (p.isHuman) addEnergy(28);
   } else {
-    ballVel.set((Math.random() - 0.5) * 2.0, 5.8, dir * 9.2);
-    ballCurve = 0;
     playBeep(400, 180, 0.14, 'triangle', 0.18);
     phaseBanner.textContent = '發球開戰';
   }
@@ -487,15 +520,15 @@ function tryHitBall(p, action, isDive = false) {
       trailColor = curStyle.color;
       ultBanner.textContent = `⚡ ${curStyle.name} ⚡`;
       ultBanner.classList.add('show'); playEpicSpikeSfx();
-      ballVel.set(aimX, -5.8, dir * 18.5 * curStyle.spikeMult);
+      ballVel.set(aimX, -5.2, dir * 18.0 * curStyle.spikeMult);
       if (peer) sendNet({ type: 'ult', team: p.team });
     } else if (isPerfect) {
       hitstopTimer = 0.05; shakeTime = 0.2; shakeAmp = 0.16; ultTrailTimer = 0.7;
       trailColor = 0xfef08a;
-      ballVel.set(aimX, -4.0, dir * 13.0 * (p.isHuman ? curStyle.spikeMult : 1));
+      ballVel.set(aimX, -3.5, dir * 13.0 * (p.isHuman ? curStyle.spikeMult : 1));
       playBeep(760, 200, 0.2, 'sawtooth', 0.24); if (p.isHuman) addEnergy(32);
     } else {
-      ballVel.set(aimX * 0.5, -1.8, dir * 9.5);
+      ballVel.set(aimX * 0.5, -1.6, dir * 9.5);
       playBeep(480, 200, 0.14, 'triangle', 0.18); if (p.isHuman) addEnergy(14);
     }
   }
@@ -515,13 +548,12 @@ function awardPoint(team) {
     syncVolleyballStats(myTeam === 'blue' ? scoreBlue : scoreRed, (myTeam === 'blue') === blueWon);
     return;
   }
-  serveTeam = team; // 每回合勝方發球
+  serveTeam = team;
   resetServe();
 }
 
 function resetServe() {
   ballState = 'serve_ready'; ballCurve = 0; servePos = 0; serveDir = 1;
-  // 勝方一人站到底線後發球（我方勝則優先讓玩家發球）
   serverPlayer = players.find(p => p.team === serveTeam && p.isHuman)
     || players.find(p => p.team === serveTeam);
   if (serverPlayer) {
@@ -551,7 +583,6 @@ function setupPractice(type) {
   else if (type === 'block') { me.mesh.position.set(0, 0, 1.0); ballPos.set(0, 3.4, -1.6); ballVel.set(0, -2.5, 5.2); phaseBanner.textContent = '練習：攔網'; }
 }
 
-// ========= 連線 =========
 function sendNet(msg) {
   const payload = { ...msg, from: myPeerId };
   if (isHost) clientConns.forEach(c => { if (c.open) c.send(payload); });
@@ -609,7 +640,6 @@ function backToLobby() {
 document.getElementById('btnExit').addEventListener('click', backToLobby);
 document.getElementById('btnBackLobby').addEventListener('click', backToLobby);
 
-// ========= 細化人物關節動畫 =========
 function updatePlayerAnimation(p, dt) {
   const u = p.mesh.userData;
   const moveDist = Math.hypot(p.mesh.position.x - p.prevX, p.mesh.position.z - p.prevZ);
@@ -618,40 +648,31 @@ function updatePlayerAnimation(p, dt) {
   const inAir = p.mesh.position.y > 0.12;
 
   if (p.diveTimer > 0) {
-    // 水平飛撲動作
     u.body.rotation.x = THREE.MathUtils.lerp(u.body.rotation.x, 1.35, 0.3);
     u.leftArm.rotation.x = -2.8; u.rightArm.rotation.x = -2.8;
     u.leftLeg.rotation.x = 0.4; u.rightLeg.rotation.x = 0.4;
     return;
   }
-
   if (p.swingTimer > 0) {
-    // 揮臂扣球 / 發球下壓動作
     p.swingTimer -= dt;
     u.body.rotation.x = THREE.MathUtils.lerp(u.body.rotation.x, 0.32, 0.35);
     u.rightArm.rotation.x = THREE.MathUtils.lerp(u.rightArm.rotation.x, -0.5, 0.45);
     u.leftArm.rotation.x = THREE.MathUtils.lerp(u.leftArm.rotation.x, 0.6, 0.3);
     return;
   }
-
   if (inAir) {
-    // 空中蓄力拉弓 / 雙手攔網
     u.body.rotation.x = THREE.MathUtils.lerp(u.body.rotation.x, -0.22, 0.18);
     u.leftArm.rotation.x = THREE.MathUtils.lerp(u.leftArm.rotation.x, -2.7, 0.22);
     u.rightArm.rotation.x = THREE.MathUtils.lerp(u.rightArm.rotation.x, -3.0, 0.22);
     u.leftLeg.rotation.x = THREE.MathUtils.lerp(u.leftLeg.rotation.x, 0.35, 0.2);
     u.rightLeg.rotation.x = THREE.MathUtils.lerp(u.rightLeg.rotation.x, -0.25, 0.2);
   } else if (isMoving) {
-    // 跑步擺臂擺腿循環
     p.animPhase += dt * 13;
     const s = Math.sin(p.animPhase);
     u.body.rotation.x = THREE.MathUtils.lerp(u.body.rotation.x, 0.12, 0.2);
-    u.leftArm.rotation.x = s * 0.85;
-    u.rightArm.rotation.x = -s * 0.85;
-    u.leftLeg.rotation.x = -s * 0.85;
-    u.rightLeg.rotation.x = s * 0.85;
+    u.leftArm.rotation.x = s * 0.85; u.rightArm.rotation.x = -s * 0.85;
+    u.leftLeg.rotation.x = -s * 0.85; u.rightLeg.rotation.x = s * 0.85;
   } else {
-    // 待機呼吸微動
     p.animPhase += dt * 2.5;
     u.body.position.y = Math.sin(p.animPhase) * 0.025;
     u.body.rotation.x = THREE.MathUtils.lerp(u.body.rotation.x, 0, 0.15);
@@ -662,12 +683,12 @@ function updatePlayerAnimation(p, dt) {
   }
 }
 
-// ========= 主迴圈 =========
 let lastTime = performance.now(), lastSync = 0;
 function animate(now) {
   requestAnimationFrame(animate);
   const rawDt = Math.min((now - lastTime) / 1000, 0.05); lastTime = now;
 
+  if (inputLockTimer > 0) inputLockTimer -= rawDt;
   if (hitstopTimer > 0) { hitstopTimer -= rawDt; renderer.render(scene, camera); return; }
   const dt = rawDt * slowMo;
   if (rageTimer > 0) rageTimer -= rawDt;
@@ -698,7 +719,6 @@ function animate(now) {
         if (me.team === 'blue') me.mesh.position.z = Math.max(0.45, Math.min(HALF_L + 1.8, me.mesh.position.z));
         else me.mesh.position.z = Math.min(-0.45, Math.max(-HALF_L - 1.8, me.mesh.position.z));
       } else {
-        // 球跟隨發球員
         ballPos.set(me.mesh.position.x, me.mesh.position.y + 1.35, me.mesh.position.z);
         servePos += serveDir * rawDt * 1.15;
         if (servePos >= 1) { servePos = 1; serveDir = -1; }
@@ -706,7 +726,6 @@ function animate(now) {
         serveCursor.style.top = `${(1 - servePos) * 92}%`;
       }
 
-      // 狀態 HUD 切換（發球 / 地面 / 空中）
       const inAir = me.mesh.position.y > 0.2;
       serveMeterWrap.style.display = servingNow ? 'block' : 'none';
       serveSkills.style.display = servingNow ? 'flex' : 'none';
