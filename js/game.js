@@ -1,5 +1,5 @@
 // ========= Game Hub 總站雲端帳號整合 =========
-const FIREBASE_URL = 'https://YOUR-PROJECT-ID-default-rtdb.firebaseio.com'; // 請換成你總站的 Firebase 網址
+const FIREBASE_URL = 'https://gun-game-ff6a6-default-rtdb.firebaseio.com'; // 請換成你總站的 Firebase 網址
 const hubParams = new URLSearchParams(window.location.search);
 const cleanUser = s => (s || '').trim().toLowerCase().replace(/[^a-z0-9_]/g, '');
 const cloudUser = cleanUser(hubParams.get('user') || localStorage.getItem('hub_user') || '');
