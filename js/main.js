@@ -13,6 +13,8 @@ function updateStyleUI() {
   nameEl.style.color = curStyle.rarity === 'SSR' ? '#4ade80' : (curStyle.rarity === 'SR' ? '#c084fc' : '#facc15');
   document.getElementById('curStyleDesc').textContent = curStyle.desc;
   document.getElementById('hudStyleTag').textContent = `${curStyle.rarity} ${curStyle.id.toUpperCase()}`;
+  const me = getMyPlayer();
+  if (me) me.mesh.userData.ringMat.color.setHex(getRarityColorHex(curStyle.rarity));
 }
 
 function startHUD() {
@@ -33,12 +35,12 @@ function backToLobby() {
 
 function setupPractice(type) {
   gameMode = 'practice'; practiceType = type; is1v1 = false; startHUD(); buildTeams();
-  const me = getMyPlayer(); ballState = 'live';
+  const me = getMyPlayer(); ballState = 'live'; comboCount = 0;
   const banner = document.getElementById('phaseBanner');
-  if (type === 'serve') { serveTeam = myTeam; resetServe(); banner.textContent = '練習：底線發球（綠色區間最強）'; }
+  if (type === 'serve') { serveTeam = myTeam; resetServe(); banner.textContent = '練習：發球（原地按F飄球 / 起跳按F跳發）'; }
   else if (type === 'receive') { me.mesh.position.set(0, 0, 5.2); ballPos.set(0, 3.2, -7.5); ballVel.set((Math.random() - 0.5) * 2.5, 4.2, 8.8); banner.textContent = '練習：接球'; }
   else if (type === 'set') { me.mesh.position.set(0.5, 0, 2.5); ballPos.set(0, 2.2, 6.8); ballVel.set(0.2, 6.2, -3.2); banner.textContent = '練習：舉球'; }
-  else if (type === 'spike') { me.mesh.position.set(-2.5, 0, 2.8); ballPos.set(-2.3, 1.8, 2.2); ballVel.set(0, 5.8, 0); energy = 100; addEnergy(0); banner.textContent = '練習：扣球（已滿能量！）'; }
+  else if (type === 'spike') { me.mesh.position.set(-2.5, 0, 2.8); ballPos.set(-2.3, 1.8, 2.2); ballVel.set(0, 5.8, 0); energy = 100; addEnergy(0); comboCount = 2; comboTeam = myTeam; banner.textContent = '練習：扣球（已滿能量 + Combo x3 準備！）'; }
   else if (type === 'block') { me.mesh.position.set(0, 0, 1.0); ballPos.set(0, 3.4, -1.6); ballVel.set(0, -2.5, 5.2); banner.textContent = '練習：攔網'; }
 }
 
@@ -65,13 +67,29 @@ function handleNet(data) {
   }
 }
 
-// 按鈕綁定
+// 抽流派（加入 0.8 秒轉輪滾動動畫）
 document.getElementById('btnRollStyle').addEventListener('click', async () => {
+  if (isRolling) return;
   if (!(await spendXpForRoll(ROLL_COST))) return;
-  curStyle = rollWeightedStyle();
-  updateStyleUI();
-  lobbyStatus.textContent = `🎉 抽到 ${curStyle.name}（機率 ${curStyle.weight}%｜-${ROLL_COST} XP）`;
-  playBeep(curStyle.rarity === 'SSR' ? 780 : 520, 960, 0.18, 'triangle', 0.18);
+  isRolling = true;
+  const finalStyle = rollWeightedStyle();
+  const nameEl = document.getElementById('curStyleName');
+  let ticks = 0;
+  const timer = setInterval(() => {
+    const tmp = STYLES[ticks % STYLES.length];
+    nameEl.textContent = tmp.name;
+    nameEl.style.color = tmp.rarity === 'SSR' ? '#4ade80' : (tmp.rarity === 'SR' ? '#c084fc' : '#facc15');
+    playBeep(360 + ticks * 30, 420 + ticks * 30, 0.05, 'triangle', 0.08);
+    ticks++;
+    if (ticks >= 10) {
+      clearInterval(timer);
+      curStyle = finalStyle;
+      updateStyleUI();
+      lobbyStatus.textContent = `🎉 抽到 ${curStyle.name}（機率 ${curStyle.weight}%｜-${ROLL_COST} XP）`;
+      playBeep(curStyle.rarity === 'SSR' ? 880 : 540, 1080, 0.22, 'triangle', 0.2);
+      isRolling = false;
+    }
+  }, 75);
 });
 
 document.getElementById('btnVsAI').addEventListener('click', () => {
@@ -183,7 +201,7 @@ function animate(now) {
       document.getElementById('mobDive').disabled = servingNow;
 
       const statePill = document.getElementById('statePill');
-      statePill.textContent = servingNow ? 'SERVE 底線發球' : (inAir ? 'AIR 空中狀態' : 'GROUND 地面狀態');
+      statePill.textContent = servingNow ? 'SERVE 底線發球（跳起F跳發 / 原地F飄球）' : (inAir ? 'AIR 空中狀態' : 'GROUND 地面狀態');
       statePill.className = servingNow ? 'serve' : (inAir ? 'air' : '');
 
       if (!servingNow && inAir && ballPos.y > 1.7 && me.mesh.position.distanceTo(ballPos) < 3.8) {
@@ -199,6 +217,7 @@ function animate(now) {
       }
     }
 
+    // 所有人物理與動畫更新
     players.forEach(p => {
       if (p.actionCd > 0) p.actionCd -= rawDt;
       if (p.diveTimer > 0) p.diveTimer -= rawDt;
@@ -208,27 +227,26 @@ function animate(now) {
         if (p.mesh.position.y <= 0) { p.mesh.position.y = 0; p.vy = 0; }
       }
       updatePlayerAnimation(p, rawDt);
-
-      if (p.isAI && ballState === 'live' && (isHost || !peer)) {
-        const sameSide = (p.team === 'blue' && ballPos.z > 0) || (p.team === 'red' && ballPos.z < 0);
-        const tx = sameSide ? ballPos.x : p.homeX, tz = sameSide ? ballPos.z : p.homeZ;
-        const dHome = Math.hypot(tx - p.mesh.position.x, tz - p.mesh.position.z);
-        if (dHome > 0.35 && dHome < 5.5) {
-          p.mesh.position.x += ((tx - p.mesh.position.x) / dHome) * 3.4 * dt;
-          p.mesh.position.z += ((tz - p.mesh.position.z) / dHome) * 3.4 * dt;
-        }
-        if (p.mesh.position.distanceTo(ballPos) < 1.8 && sameSide && lastTouchTeam !== p.team) {
-          tryHitBall(p, Math.abs(ballPos.z) < 2.2 ? 'spike' : 'receive');
-        }
-      }
     });
 
+    // 超強 AI 分工跑位與決策
+    if (isHost || !peer) updateSmartAI(dt);
+
     if (ballState === 'live') {
+      if (floatServeTimer > 0) {
+        floatServeTimer -= dt;
+        ballVel.x += Math.sin(now * 0.015) * 3.8 * dt; // 飄球左右晃動
+      }
       ballVel.x += ballCurve * dt;
       ballVel.y += GRAVITY * dt;
       ballPos.addScaledVector(ballVel, dt);
       ball.rotation.x += ballVel.z * dt * 0.45;
-      if (ultTrailTimer > 0) { ultTrailTimer -= rawDt; spawnBallTrail(ballPos, trailColor, 1.2); }
+      if (ultTrailTimer > 0) {
+        ultTrailTimer -= rawDt;
+        spawnBallTrail(ballPos, trailColor, 1.2);
+      } else if (curStyle.rarity === 'SSR' && lastTouchTeam === myTeam) {
+        spawnBallTrail(ballPos, 0x4ade80, 0.75); // SSR 專屬綠色微拖尾
+      }
       if (Math.abs(ballPos.z) < BALL_R + 0.08 && ballPos.y < NET_H && Math.abs(ballPos.x) < COURT_W / 2 + 0.3) {
         ballVel.z *= -0.55;
         ballPos.z = ballPos.z >= 0 ? BALL_R + 0.09 : -(BALL_R + 0.09);
