@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>3D 排球 6v6</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+  <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+</head>
+<body>
+  <!-- 主選單 -->
+  <div id="lobby">
+    <div class="panel">
+      <h1>🏐 3D 排球 6v6</h1>
+      <div class="row">
+        <input id="nickInput" placeholder="輸入暱稱" maxlength="10" />
+        <select id="teamSelect">
+          <option value="blue">藍隊 (Blue)</option>
+          <option value="red">紅隊 (Red)</option>
+        </select>
+      </div>
+
+      <div class="section-title">對戰模式（先達 25 分獲勝，未滿 6 人自動補 AI）</div>
+      <div class="row">
+        <button id="btnVsAI">單人 6v6 (AI 補滿)</button>
+        <button id="btnHost">建立連線房間</button>
+      </div>
+      <div class="row">
+        <input id="roomCodeInput" placeholder="輸入 4 位數房號" maxlength="4" />
+        <button id="btnJoin">加入房間</button>
+      </div>
+
+      <div class="section-title">練習模式（AI 陪練）</div>
+      <div class="practice-grid">
+        <button data-practice="serve">練發球</button>
+        <button data-practice="receive">練接球</button>
+        <button data-practice="set">練舉球</button>
+        <button data-practice="spike">練扣球</button>
+        <button data-practice="block">練攔網</button>
+      </div>
+
+      <div id="lobbyStatus">選擇模式開始！</div>
+    </div>
+  </div>
+
+  <!-- 遊戲內 HUD -->
+  <div id="hud" style="display:none;">
+    <div id="scoreboard">
+      <span class="team-blue">藍隊 <b id="scoreBlue">0</b></span>
+      <span class="vs">:</span>
+      <span class="team-red"><b id="scoreRed">0</b> 紅隊</span>
+      <div id="roomBadge"></div>
+    </div>
+
+    <div id="phaseBanner">準備發球</div>
+
+    <!-- 扣球最佳時機條 -->
+    <div id="timingBarWrap" style="display:none;">
+      <div id="timingZone"></div>
+      <div id="timingCursor"></div>
+      <div id="timingLabel">最佳扣球時機！按 [F] / [左鍵]</div>
+    </div>
+
+    <!-- 能量條 -->
+    <div id="energyWrap">
+      <div id="energyLabel">⚡ 必殺能量 <span id="energyVal">0%</span></div>
+      <div id="energyBg"><div id="energyFill"></div></div>
+    </div>
+
+    <!-- 操作提示 -->
+    <div id="controlsHint">
+      [WASD] 移動 ｜ [Space] 起跳/攔網 ｜ [滑鼠左鍵/F] 擊球/發球/舉球/扣球 ｜ [Shift] 撲球 ｜ [E] 舉球
+    </div>
+
+    <button id="btnExit">退出</button>
+  </div>
+
+  <!-- 必殺扣球 3D 運鏡字幕 -->
+  <div id="ultBanner">⚡ PERFECT SPIKE ⚡</div>
+
+  <!-- 勝利結算 -->
+  <div id="winModal" style="display:none;">
+    <div class="panel">
+      <h2 id="winTitle">藍隊獲勝！</h2>
+      <p id="winScore">25 : 18</p>
+      <button id="btnBackLobby">返回大廳</button>
+    </div>
+  </div>
+
+  <script src="js/game.js"></script>
+</body>
+</html>
