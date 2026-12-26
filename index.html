@@ -5,13 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
   <title>3D Anime 排球 6v6</title>
   <link rel="stylesheet" href="style.css" />
-  <script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+  <script src="https://unpkg.com/three@0.160.0/dist/three.min.js"></script>
   <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
 </head>
 <body>
   <div id="hubBadge">☁ 載入帳號中...</div>
 
-  <!-- 主選單 -->
   <div id="lobby">
     <div class="panel">
       <h1>🏐 3D Anime 排球</h1>
@@ -23,7 +22,7 @@
         </select>
       </div>
 
-      <!-- 抽流派（花費經驗值 XP） -->
+      <!-- 抽流派 + 公開機率表 -->
       <div class="style-box">
         <div class="style-info">
           <span>當前流派：</span>
@@ -32,6 +31,12 @@
           <div id="xpBalance" class="xp-balance">可用經驗：載入中...</div>
         </div>
         <button id="btnRollStyle" class="btn-gacha">🎲 抽流派<br><small>50 XP</small></button>
+      </div>
+      <div id="gachaRates" style="font-size:11px; color:#cbd5e1; background:rgba(15,23,42,0.75); border:1px solid #334155; border-radius:8px; padding:6px 8px; margin-bottom:8px; text-align:left; line-height:1.5;">
+        <b>📊 流派抽取機率：</b><br>
+        <span style="color:#94a3b8;">[R 普通 60%]</span> 王牌主攻 30% · 鐵壁攔網 30%<br>
+        <span style="color:#c084fc;">[SR 稀有 30%]</span> 弧線魔術師 15% · 滯空磁吸 15%<br>
+        <span style="color:#facc15;">[SSR 傳說 10%]</span> 瞬發發球 10%
       </div>
 
       <div class="section-title">對戰模式（25 分制 · 缺人自動補 AI）</div>
@@ -57,7 +62,6 @@
     </div>
   </div>
 
-  <!-- 遊戲內 HUD -->
   <div id="hud" style="display:none;">
     <div id="scoreboard">
       <span class="team-blue">藍隊 <b id="scoreBlue">0</b></span>
@@ -69,21 +73,18 @@
     <div id="phaseBanner">準備發球</div>
     <div id="statePill">GROUND 地面狀態</div>
 
-    <!-- 發球專屬計量條（綠色區間最強） -->
     <div id="serveMeterWrap" style="display:none;">
       <div id="serveGreenZone"></div>
       <div id="serveCursor"></div>
       <div id="serveLabel">SERVE · 綠色最強！</div>
     </div>
 
-    <!-- 空中扣球直條時機條 -->
     <div id="timingBarWrap" style="display:none;">
       <div id="timingZone"></div>
       <div id="timingCursor"></div>
       <div id="timingLabel">SPIKE</div>
     </div>
 
-    <!-- 底部狀態技能欄 -->
     <div id="bottomHud">
       <div id="energyWrap">
         <div id="energyLabel">⚡ <span id="hudStyleTag">ACE</span> · <span id="energyVal">0%</span></div>
@@ -91,14 +92,12 @@
       </div>
 
       <div id="skillBar">
-        <!-- 發球狀態：只有發球鍵與跳躍鍵可按 -->
         <div id="serveSkills" class="skill-group" style="display:none;">
           <div class="skill-slot skill-hot"><kbd>F / 左鍵</kbd><span>SERVE 發球</span></div>
           <div class="skill-slot"><kbd>Space</kbd><span>JUMP 跳發起跳</span></div>
           <div class="skill-slot skill-lock"><kbd>E</kbd><span>已鎖定</span></div>
           <div class="skill-slot skill-lock"><kbd>Shift</kbd><span>已鎖定</span></div>
         </div>
-        <!-- 地面狀態 -->
         <div id="groundSkills" class="skill-group">
           <div class="skill-slot"><kbd>F / 左鍵</kbd><span>BUMP 接球</span></div>
           <div class="skill-slot"><kbd>E</kbd><span>SET 舉球</span></div>
@@ -106,7 +105,6 @@
           <div class="skill-slot"><kbd>Space</kbd><span>JUMP 起跳</span></div>
           <div class="skill-slot skill-ult" id="ultSlotG"><kbd>Q</kbd><span>RAGE 爆發</span></div>
         </div>
-        <!-- 空中狀態 -->
         <div id="airSkills" class="skill-group" style="display:none;">
           <div class="skill-slot skill-hot"><kbd>F / 左鍵</kbd><span>SPIKE 扣球</span></div>
           <div class="skill-slot"><kbd>E</kbd><span>FAKE 假扣</span></div>
@@ -116,7 +114,6 @@
       </div>
     </div>
 
-    <!-- 手機觸控 -->
     <div id="mobileControls">
       <div id="joyArea"><div id="joyKnob"></div></div>
       <div id="mobBtns">
