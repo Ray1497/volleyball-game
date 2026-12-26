@@ -178,3 +178,16 @@ button:active { transform: scale(0.96); }
   opacity: 0; pointer-events: none; z-index: 40; transition: opacity 0.2s, transform 0.25s;
 }
 #ultBanner.show { opacity: 1; transform: translate(-50%, -50%) scale(1.08); }
+
+/* 手機與觸控裝置：徹底隱藏電腦版鍵盤按鍵提示 */
+body.is-mobile #skillBar {
+  display: none !important;
+}
+body.is-mobile #bottomHud {
+  bottom: 18px;
+}
+@media (max-width: 900px) and (pointer: coarse) {
+  #skillBar {
+    display: none !important;
+  }
+}
