@@ -1,4 +1,3 @@
-// 計算球的預測落點
 function predictLandingPoint() {
   if (ballState !== 'live' || ballPos.y <= BALL_R + 0.05) return null;
   const a = 0.5 * GRAVITY, b = ballVel.y, c = ballPos.y - BALL_R;
@@ -23,7 +22,6 @@ function updateLandingIndicator() {
   landingRing.position.set(pred.x, 0.03, pred.z);
   landingRing.visible = true;
 
-  // 我方舉球或高球時顯示垂直光柱
   const showBeam = ballVel.y > 0.5 && ballPos.y > 1.8 && Math.abs(pred.z) < 4.5;
   landingBeam.visible = showBeam;
   if (showBeam) {
@@ -41,7 +39,6 @@ function addEnergy(amount) {
   document.getElementById('ultSlotA').classList.toggle('ready', ready);
 }
 
-// 發球：支援跳發（空中按 F，更快更急）與飄球（原地按 F，左右晃動）
 function serveBall(p, isPerfectGreen = false) {
   ballState = 'live';
   lastTouchTeam = p.team;
@@ -65,7 +62,7 @@ function serveBall(p, isPerfectGreen = false) {
   const vx = (targetX - startX) / flightT;
 
   ballVel.set(vx, vy, vz);
-  floatServeTimer = (!isJumpServe) ? 1.3 : 0; // 飄球空中晃動
+  floatServeTimer = (!isJumpServe) ? 1.3 : 0;
   ballCurve = (p.isHuman && isPerfectGreen) ? curStyle.curve * 0.45 : 0;
 
   const banner = document.getElementById('phaseBanner');
@@ -97,7 +94,6 @@ function tryHitBall(p, action, isDive = false) {
   const dir = p.team === 'blue' ? -1 : 1;
   const banner = document.getElementById('phaseBanner');
 
-  // 三段式連擊 Combo 計算
   if (comboTeam !== p.team) {
     comboTeam = p.team;
     comboCount = 1;
@@ -107,7 +103,6 @@ function tryHitBall(p, action, isDive = false) {
   lastTouchTeam = p.team;
 
   if (action === 'set') {
-    // 舉球精準送給我方主攻手網前
     const attacker = players.find(pl => pl.team === p.team && (pl.role === 'OH' || pl.role === 'OP') && pl !== p) || p;
     const tx = attacker.isHuman ? attacker.mesh.position.x : (Math.random() < 0.5 ? -2.6 : 2.6);
     const tz = p.team === 'blue' ? 1.8 : -1.8;
@@ -121,7 +116,6 @@ function tryHitBall(p, action, isDive = false) {
     if (p.isHuman) addEnergy(20);
     banner.textContent = `⬆️ SET 舉球！COMBO x${comboCount}`;
   } else if (action === 'receive') {
-    // 接球穩穩送到網前舉球員位置
     const setterX = p.team === 'blue' ? 1.2 : -1.2;
     const setterZ = p.team === 'blue' ? 2.4 : -2.4;
     const flightT = isDive ? 1.15 : 1.05;
@@ -148,9 +142,10 @@ function tryHitBall(p, action, isDive = false) {
       document.getElementById('timingBarWrap').style.display = 'none';
     }
 
-    const comboMult = comboCount >= 3 ? 1.35 : 1.0; // 三段式連擊 +35%
+    const comboMult = comboCount >= 3 ? 1.35 : 1.0;
+    const camDir = p.team === 'blue' ? 1 : -1;
     const aimX = p.isHuman
-      ? ((keys['KeyA'] || mobMoveX < -0.2) ? -3.6 : ((keys['KeyD'] || mobMoveX > 0.2) ? 3.6 : (Math.random() - 0.5) * 2.2))
+      ? ((keys['KeyA'] || mobMoveX < -0.2) ? -3.6 * camDir : ((keys['KeyD'] || mobMoveX > 0.2) ? 3.6 * camDir : (Math.random() - 0.5) * 2.2))
       : ((Math.random() < 0.5 ? -1 : 1) * (1.8 + Math.random() * 1.9));
     ballCurve = p.isHuman ? curStyle.curve : 0;
     floatServeTimer = 0;
@@ -182,7 +177,16 @@ function tryHitBall(p, action, isDive = false) {
   }
 }
 
-// ========= 超強化 AI 分工跑位與決策 =========
+function targetClampX(x, limit = COURT_W / 2 + 0.6) {
+  return THREE.MathUtils.clamp(x, -limit, limit);
+}
+function targetClampZ(z, team) {
+  return team === 'blue'
+    ? THREE.MathUtils.clamp(z, 0.5, HALF_L + 0.8)
+    : THREE.MathUtils.clamp(z, -HALF_L - 0.8, -0.5);
+}
+
+// 高速移動 + 嚴格角色分工 AI
 function updateSmartAI(dt) {
   const pred = predictLandingPoint();
 
@@ -190,83 +194,88 @@ function updateSmartAI(dt) {
     const teamAIs = players.filter(p => p.team === team && p.isAI);
     if (teamAIs.length === 0) return;
 
-    const ballOnSide = (team === 'blue' && ballPos.z > -0.2) || (team === 'red' && ballPos.z < 0.2);
+    const ballOnSide = (team === 'blue' && ballPos.z >= -0.1) || (team === 'red' && ballPos.z <= 0.1);
     const sameTeamLastTouch = lastTouchTeam === team;
 
-    // 選出唯一要去接/舉/扣球的 AI（避免全部擠在一起！）
     let chaser = null;
     if (ballOnSide && ballState === 'live') {
+      const targetX = pred ? pred.x : ballPos.x;
+      const targetZ = pred ? pred.z : ballPos.z;
+
       if (sameTeamLastTouch && comboCount === 1) {
-        // 第 2 拍：優先找舉球員 (S) 去舉球
-        chaser = teamAIs.find(p => p.role === 'S');
+        chaser = teamAIs.find(p => p.role === 'S') || teamAIs[0];
       } else if (sameTeamLastTouch && comboCount >= 2) {
-        // 第 3 拍：找離落點最近的前排攻擊手 (OH / OP / MB) 起跳扣球
-        const attackers = teamAIs.filter(p => p.role !== 'L' && p.role !== 'S');
-        if (attackers.length > 0 && pred) {
+        const attackers = teamAIs.filter(p => p.role === 'OH' || p.role === 'OP' || p.role === 'MB');
+        if (attackers.length > 0) {
           chaser = attackers.reduce((a, b) =>
-            Math.hypot(a.mesh.position.x - pred.x, a.mesh.position.z - pred.z) <
-            Math.hypot(b.mesh.position.x - pred.x, b.mesh.position.z - pred.z) ? a : b
+            Math.hypot(a.mesh.position.x - targetX, a.mesh.position.z - targetZ) <
+            Math.hypot(b.mesh.position.x - targetX, b.mesh.position.z - targetZ) ? a : b
           );
         }
       } else {
-        // 第 1 拍（接對手球）：優先找自由球員 (L) 或離落點最近的 AI
-        const targetX = pred ? pred.x : ballPos.x;
-        const targetZ = pred ? pred.z : ballPos.z;
-        chaser = teamAIs.reduce((a, b) => {
-          const da = Math.hypot(a.mesh.position.x - targetX, a.mesh.position.z - targetZ) - (a.role === 'L' ? 1.2 : 0);
-          const db = Math.hypot(b.mesh.position.x - targetX, b.mesh.position.z - targetZ) - (b.role === 'L' ? 1.2 : 0);
-          return da < db ? a : b;
-        });
+        const libero = teamAIs.find(p => p.role === 'L');
+        if (libero && Math.hypot(libero.mesh.position.x - targetX, libero.mesh.position.z - targetZ) < 6.5) {
+          chaser = libero;
+        } else {
+          chaser = teamAIs.reduce((a, b) =>
+            Math.hypot(a.mesh.position.x - targetX, a.mesh.position.z - targetZ) <
+            Math.hypot(b.mesh.position.x - targetX, b.mesh.position.z - targetZ) ? a : b
+          );
+        }
       }
     }
 
-    // 對手準備扣球時，我方 MB / OP 前排去網前跳起攔網
-    const enemyAttacking = !ballOnSide && ballVel.y > -1.0 && Math.abs(ballPos.z) < 3.6 && ballPos.y > 2.2;
+    const enemyAttacking = !ballOnSide && Math.abs(ballPos.z) < 3.8 && ballPos.y > 2.0;
     const blocker = enemyAttacking ? teamAIs.find(p => p.role === 'MB') : null;
 
     teamAIs.forEach(p => {
-      let tx = p.homeX, tz = p.homeZ, moveSpeed = 3.8;
+      let tx = p.homeX;
+      let tz = p.homeZ;
+      let moveSpeed = 6.2;
+
       if (p === chaser && pred) {
-        tx = pred.x;
-        tz = pred.z;
-        moveSpeed = p.role === 'L' ? 6.0 : 5.4;
+        tx = targetClampX(pred.x);
+        tz = targetClampZ(pred.z, team);
+        moveSpeed = p.role === 'L' ? 9.5 : 8.2;
       } else if (p === blocker) {
-        tx = THREE.MathUtils.clamp(ballPos.x, -3.2, 3.2);
-        tz = team === 'blue' ? 0.75 : -0.75;
-        moveSpeed = 5.2;
+        tx = targetClampX(ballPos.x, 3.3);
+        tz = team === 'blue' ? 0.72 : -0.72;
+        moveSpeed = 8.4;
+      } else if (ballOnSide && sameTeamLastTouch && comboCount >= 1 && (p.role === 'OH' || p.role === 'OP')) {
+        tx = p.homeX;
+        tz = team === 'blue' ? 2.1 : -2.1;
+        moveSpeed = 7.0;
       }
 
       const dx = tx - p.mesh.position.x;
       const dz = tz - p.mesh.position.z;
       const dist = Math.hypot(dx, dz);
-      if (dist > 0.2) {
+      if (dist > 0.15) {
         const step = Math.min(dist, moveSpeed * dt);
         p.mesh.position.x += (dx / dist) * step;
         p.mesh.position.z += (dz / dist) * step;
       }
-      // 限制在自己半場
-      p.mesh.position.x = THREE.MathUtils.clamp(p.mesh.position.x, -COURT_W / 2 - 1.0, COURT_W / 2 + 1.0);
-      if (team === 'blue') p.mesh.position.z = THREE.MathUtils.clamp(p.mesh.position.z, 0.45, HALF_L + 1.0);
-      else p.mesh.position.z = THREE.MathUtils.clamp(p.mesh.position.z, -HALF_L - 1.0, -0.45);
 
-      // 起跳攔網
-      if (p === blocker && Math.abs(ballPos.x - p.mesh.position.x) < 1.3 && Math.abs(ballPos.z) < 2.1 && p.mesh.position.y <= 0.05) {
-        p.vy = 6.2;
+      p.mesh.position.x = THREE.MathUtils.clamp(p.mesh.position.x, -COURT_W / 2 - 1.2, COURT_W / 2 + 1.2);
+      if (team === 'blue') p.mesh.position.z = THREE.MathUtils.clamp(p.mesh.position.z, 0.45, HALF_L + 1.2);
+      else p.mesh.position.z = THREE.MathUtils.clamp(p.mesh.position.z, -HALF_L - 1.2, -0.45);
+
+      if (p === blocker && Math.abs(ballPos.x - p.mesh.position.x) < 1.5 && Math.abs(ballPos.z) < 2.3 && p.mesh.position.y <= 0.05) {
+        p.vy = 6.6;
       }
 
-      // 擊球決策
       const dBall = p.mesh.position.distanceTo(ballPos);
-      if (ballState === 'live' && dBall < 1.95) {
-        if (p === blocker && p.mesh.position.y > 0.4 && Math.abs(ballPos.z) < 1.2) {
+      if (ballState === 'live' && dBall < 2.1) {
+        if (p === blocker && p.mesh.position.y > 0.35 && Math.abs(ballPos.z) < 1.3) {
           tryHitBall(p, 'block');
         } else if (p === chaser) {
           if (sameTeamLastTouch && comboCount === 1) {
             tryHitBall(p, 'set');
           } else if (sameTeamLastTouch && comboCount >= 2) {
-            if (ballPos.y > 2.0 && p.mesh.position.y <= 0.05 && dBall < 2.6) p.vy = 6.4;
-            if (p.mesh.position.y > 0.35 || ballPos.y < 2.2) tryHitBall(p, 'spike');
+            if (ballPos.y > 1.9 && p.mesh.position.y <= 0.05 && dBall < 2.8) p.vy = 6.6;
+            if (p.mesh.position.y > 0.3 || ballPos.y < 2.3) tryHitBall(p, 'spike');
           } else {
-            tryHitBall(p, 'receive', dBall > 1.35 && ballPos.y < 1.2);
+            tryHitBall(p, 'receive', dBall > 1.4 && ballPos.y < 1.2);
           }
         }
       }
