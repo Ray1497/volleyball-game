@@ -9,6 +9,9 @@
   <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
 </head>
 <body>
+  <!-- 總站雲端帳號徽章 -->
+  <div id="hubBadge">☁ 載入帳號中...</div>
+
   <!-- 主選單 -->
   <div id="lobby">
     <div class="panel">
@@ -54,6 +57,7 @@
     </div>
 
     <div id="phaseBanner">準備發球</div>
+    <div id="touchCounter">觸球：0 / 3</div>
 
     <!-- 扣球最佳時機條 -->
     <div id="timingBarWrap" style="display:none;">
@@ -68,9 +72,20 @@
       <div id="energyBg"><div id="energyFill"></div></div>
     </div>
 
-    <!-- 操作提示 -->
+    <!-- 電腦操作提示 -->
     <div id="controlsHint">
-      [WASD] 移動 ｜ [Space] 起跳/攔網 ｜ [滑鼠左鍵/F] 擊球/發球/舉球/扣球 ｜ [Shift] 撲球 ｜ [E] 舉球
+      [WASD] 移動 ｜ [Space] 起跳/攔網 ｜ [左鍵/F] 擊球/發球/扣球 ｜ [Shift] 撲球 ｜ [E] 舉球
+    </div>
+
+    <!-- 手機觸控控制區 -->
+    <div id="mobileControls">
+      <div id="joyArea"><div id="joyKnob"></div></div>
+      <div id="mobBtns">
+        <button id="mobJump" class="m-btn m-blue">跳躍/攔網</button>
+        <button id="mobSet" class="m-btn m-purple">舉球</button>
+        <button id="mobDive" class="m-btn m-orange">撲球</button>
+        <button id="mobHit" class="m-btn m-red">擊球/扣球</button>
+      </div>
     </div>
 
     <button id="btnExit">退出</button>
@@ -84,6 +99,7 @@
     <div class="panel">
       <h2 id="winTitle">藍隊獲勝！</h2>
       <p id="winScore">25 : 18</p>
+      <p id="syncNote" style="color:#fde047; font-size:13px; margin:8px 0;"></p>
       <button id="btnBackLobby">返回大廳</button>
     </div>
   </div>
